@@ -1,7 +1,8 @@
 import json
+import os
 import statistics
 from typing import List, Dict, Any
-from langchain_openai import ChatOpenAI
+from langchain_google_genai import ChatGoogleGenerativeAI
 from langchain_core.messages import SystemMessage, HumanMessage
 from langgraph.graph import StateGraph, START, END
 from langgraph.checkpoint.memory import MemorySaver
@@ -14,6 +15,21 @@ from schemas import (
     BatchAnalysis,
     MarketBrief,
 )
+from tools import search_adzuna_jobs, deduplicate_postings
+
+# Configuration thresholds
+MIN_POSTINGS_THRESHOLD = 15
+MAX_RETRIES = 2
+BATCH_SIZE = 50
+
+
+
+def get_llm(temperature: float = 0.0):
+    return ChatGoogleGenerativeAI(
+        model="gemini-3.8-flash",
+        temperature=temperature,
+        google_api_key=os.getenv("GEMINI_API_KEY")
+    )
 
 
 def intake_node(state: ScoutState) -> Dict[str, Any]:

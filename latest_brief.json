@@ -1,0 +1,44 @@
+{
+  "role": "Data Analyst",
+  "location": "Chennai",
+  "summary": "The Chennai talent market shows steady hiring activity for Data Analysts across global banking and technology firms, with 52 active postings identified over the past 30 days. Demand leans heavily toward data architecture and pipeline skills including Data Modeling and ETL. Compensation transparency is notably scarce, with only 1.9% of listings publishing salary data.",
+  "insights": [
+    {
+      "finding": "A total volume of 52 postings was analyzed across Data Analyst title variants in Chennai, driven by major employers like Citigroup, Kyndryl, and Cognizant.",
+      "confidence": "High",
+      "supporting_postings": 52
+    },
+    {
+      "finding": "Data Modeling emerged as the top requested competency across 8 postings, closely followed by ETL across 6 postings.",
+      "confidence": "Low",
+      "supporting_postings": 8
+    },
+    {
+      "finding": "Only 1 out of 52 postings (1.9%) published compensation details, citing an annual median of 2,000,000 INR.",
+      "confidence": "Low",
+      "supporting_postings": 1
+    }
+  ],
+  "recommendations": {
+    "suggested_job_title": "Data Analyst",
+    "salary_band": "\u20b92,000,000 annual (Low confidence due to single disclosed salary data point; align to standard enterprise role norms)",
+    "top_skills_to_lead_with": [
+      "Data Modeling",
+      "ETL",
+      "Power BI",
+      "Snowflake",
+      "Azure"
+    ]
+  },
+  "hiring_outlook": "Competitive",
+  "outlook_reason": "Multiple multinational IT and financial enterprises are actively competing for analysts with specialized data modeling and cloud pipeline skills.",
+  "run_notes": {
+    "questions_asked": [],
+    "user_answers": [],
+    "postings_analysed": 52,
+    "assumptions_made": [
+      "Salary benchmark carries low confidence due to only 1 out of 52 postings (1.9%) disclosing compensation.",
+      "Title variants 'Data Analyst', 'Business Data Analyst', and 'Senior Data Analyst' were aggregated to evaluate Chennai market supply."
+    ]
+  }
+}
