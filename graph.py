@@ -305,16 +305,20 @@ def write_brief_node(state: ScoutState) -> Dict[str, Any]:
 
 
 def format_brief_markdown(brief: MarketBrief) -> str:
-    insights_md = "".join(
-        f"- **[{item.confidence} Confidence | {item.supporting_postings} postings]** {item.finding}"
+    def _fmt_postings(n: int) -> str:
+        return "1 posting" if n == 1 else f"{n} postings"
+
+    insights_md = "\n".join(
+        f"- **[{item.confidence} Confidence | {_fmt_postings(item.supporting_postings)}]** {item.finding}"
         for item in brief.insights
     )
     skills_md = ", ".join(brief.recommendations.top_skills_to_lead_with)
     questions_md = "; ".join(brief.run_notes.questions_asked) if brief.run_notes.questions_asked else "None (request was clear)"
     answers_md = "; ".join(brief.run_notes.user_answers) if brief.run_notes.user_answers else "N/A"
     assumptions_md = "\n".join(f"  - {a}" for a in brief.run_notes.assumptions_made) or "  - None"
+
     return f"""# Talent Market Brief: {brief.role} ({brief.location})
- 
+
 ## Summary
 {brief.summary}
 
@@ -330,7 +334,7 @@ def format_brief_markdown(brief: MarketBrief) -> str:
 - **Top Skills to Lead With:** {skills_md}
 
 ## Run Notes & Methodology
-- **Postings Analysed:** {brief.run_notes.postings_analysed}
+- **Postings Analysed:** {_fmt_postings(brief.run_notes.postings_analysed)}
 - **Clarifying Questions Asked:** {questions_md}
 - **User Answers:** {answers_md}
 - **Assumptions & Caveats:**

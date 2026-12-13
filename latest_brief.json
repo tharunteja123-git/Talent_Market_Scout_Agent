@@ -1,44 +1,54 @@
 {
-  "role": "Data Analyst",
-  "location": "Chennai",
-  "summary": "The Chennai talent market shows steady hiring activity for Data Analysts across global banking and technology firms, with 52 active postings identified over the past 30 days. Demand leans heavily toward data architecture and pipeline skills including Data Modeling and ETL. Compensation transparency is notably scarce, with only 1.9% of listings publishing salary data.",
+  "role": "Civil Engineer",
+  "location": "Texas",
+  "summary": "The civil engineering talent market in Texas demonstrates solid demand across 128 active postings analyzed over the last 30 days. Compensation is highly transparent with 100.0% of postings disclosing compensation, centering around an annual median of $110,301.10 USD. Employers are primarily prioritizing expertise in project management, land development, and municipal water management infrastructure.",
   "insights": [
     {
-      "finding": "A total volume of 52 postings was analyzed across Data Analyst title variants in Chennai, driven by major employers like Citigroup, Kyndryl, and Cognizant.",
+      "finding": "Compensation across 128 postings shows an annual median salary of $110,301.10 USD, ranging from a 25th percentile of $87,785.88 USD to a 75th percentile of $123,333.18 USD with a 100.0% disclosure rate.",
       "confidence": "High",
-      "supporting_postings": 52
+      "supporting_postings": 128
     },
     {
-      "finding": "Data Modeling emerged as the top requested competency across 8 postings, closely followed by ETL across 6 postings.",
+      "finding": "Project Management and Civil Engineering represent the primary required capabilities, each appearing in 24 postings, followed by Land Development appearing in 19 postings.",
+      "confidence": "Medium",
+      "supporting_postings": 24
+    },
+    {
+      "finding": "Infrastructure specializations in Grading and Stormwater Management are each explicitly sought after in 10 postings.",
+      "confidence": "Medium",
+      "supporting_postings": 10
+    },
+    {
+      "finding": "Licensing requirements specifically requiring a Professional Engineer (PE) designation appeared in 8 postings.",
       "confidence": "Low",
       "supporting_postings": 8
-    },
-    {
-      "finding": "Only 1 out of 52 postings (1.9%) published compensation details, citing an annual median of 2,000,000 INR.",
-      "confidence": "Low",
-      "supporting_postings": 1
     }
   ],
   "recommendations": {
-    "suggested_job_title": "Data Analyst",
-    "salary_band": "\u20b92,000,000 annual (Low confidence due to single disclosed salary data point; align to standard enterprise role norms)",
+    "suggested_job_title": "Civil Engineer",
+    "salary_band": "$87,786 - $123,333 USD annual",
     "top_skills_to_lead_with": [
-      "Data Modeling",
-      "ETL",
-      "Power BI",
-      "Snowflake",
-      "Azure"
+      "Project Management",
+      "Civil Engineering",
+      "Land Development",
+      "Grading",
+      "Stormwater Management"
     ]
   },
   "hiring_outlook": "Competitive",
-  "outlook_reason": "Multiple multinational IT and financial enterprises are actively competing for analysts with specialized data modeling and cloud pipeline skills.",
+  "outlook_reason": "High demand across 128 active postings with strong competition from specialized engineering firms and recruitment agencies across Texas.",
   "run_notes": {
-    "questions_asked": [],
-    "user_answers": [],
-    "postings_analysed": 52,
+    "questions_asked": [
+      "What specific engineering specialization or tech stack are you looking for?",
+      "Which city in Texas will this role be based in, or is it open to remote work?"
+    ],
+    "user_answers": [
+      "'civil'"
+    ],
+    "postings_analysed": 128,
     "assumptions_made": [
-      "Salary benchmark carries low confidence due to only 1 out of 52 postings (1.9%) disclosing compensation.",
-      "Title variants 'Data Analyst', 'Business Data Analyst', and 'Senior Data Analyst' were aggregated to evaluate Chennai market supply."
+      "Conducted a statewide search across Texas as no specific city or remote preference was provided.",
+      "Focused role titles around Civil Engineer, Civil Project Engineer, and Civil Design Engineer based on the 'civil' specialization input."
     ]
   }
 }
