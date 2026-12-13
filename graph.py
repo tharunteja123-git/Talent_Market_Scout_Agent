@@ -24,7 +24,7 @@ MAX_RETRIES = 2
 BATCH_SIZE = 50
 
 
-def get_llm(model_name: str = "gemini-2.5-flash"):
+def get_llm(model_name: str = "gemini-3.5-flash-lite"):
     return ChatGoogleGenerativeAI(
         model=model_name,
         google_api_key=os.getenv("GEMINI_API_KEY"),
