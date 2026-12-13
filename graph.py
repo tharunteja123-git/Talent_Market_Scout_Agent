@@ -7,6 +7,14 @@ from langgraph.graph import StateGraph, START, END
 from langgraph.checkpoint.memory import MemorySaver
 from langgraph.types import interrupt
 
+from schemas import (
+    ScoutState,
+    ClarificationCheck,
+    SearchPlan,
+    BatchAnalysis,
+    MarketBrief,
+)
+
 
 def intake_node(state: ScoutState) -> Dict[str, Any]:
     llm = get_llm()
