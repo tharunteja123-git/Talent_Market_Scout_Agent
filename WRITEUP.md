@@ -1,0 +1,11 @@
+Talent Market Scout Agent — Design Write-Up
+1. Architecture & State Design
+The agent is modeled as an explicit LangGraph `StateGraph` (`graph.py`) backed by a typed `ScoutState` (`schemas.py`). Separating raw inputs (`raw_request`), resolved inputs (`clarified_request`), fetched data (`postings`), deterministic math (`computed_stats`), and LLM synthesis (`batch_results`, `brief_json`) prevents state mutation bugs and makes each node easy to inspect during debugging. Deterministic salary statistics (median, 25th/75th percentiles, disclosure share) are calculated in Python rather than by the LLM so numbers never hallucinate.
+2. Human-in-the-Loop Mechanism
+In `intake`, a Pydantic-enforced `ClarificationCheck` evaluates whether both the role discipline and geographic scope are unambiguous. If `is_clear` is `False`, a conditional edge routes to `clarify`, which invokes LangGraph's `interrupt()` primitive with 1–3 targeted questions. `MemorySaver` persists the checkpoint under a `thread_id`, allowing `main.py` to pause cleanly, collect terminal input, and resume execution from the exact node using `Command(resume=answer)`.
+3. Failure Modes & Honest Limitations
+Truncated JD Snippets: Adzuna's search endpoint returns partial descriptions rather than full HTML pages, meaning secondary skills listed late in a posting can be missed.
+Cross-Batch Skill Drift: When >200 postings are split into batches of 50, minor naming variations (e.g., "AWS" vs. "Amazon Web Services") can occasionally split counts across batches despite prompt normalization rules.
+Pay Period Ambiguity: Heuristic annualization (`value < 500 * 2080`) handles US hourly rates well but can misinterpret Indian monthly salaries (e.g., INR 40,000/month) if an employer lists monthly instead of annual pay.
+4. What's Next
+With more time, I would add: (1) a lightweight Streamlit/FastAPI UI for non-technical CSMs, (2) a post-batch canonical skill deduplication pass using embeddings or a fixed taxonomy, and (3) a `LangGraph Store` to persist a CSM's preferred default currency and seniority filters across sessions.

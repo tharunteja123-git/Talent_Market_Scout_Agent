@@ -19,7 +19,7 @@ def run_scout():
 
     result = app.invoke({"raw_request": user_query}, config=config)
 
-    # Check if graph paused at Step 2 (Human-in-the-Loop interrupt)
+    # Check if graph paused at Step 2 
     snapshot = app.get_state(config)
     while snapshot.next:
         interrupt_payload = snapshot.tasks[0].interrupts[0].value
