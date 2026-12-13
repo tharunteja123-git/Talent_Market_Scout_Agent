@@ -34,8 +34,8 @@ def get_llm(model_name: str = "gemini-3.5-flash-lite"):
 def invoke_structured_with_retry(
     schema_cls,
     messages: list,
-    primary_model: str = "gemini-2.5-flash",
-    fallback_model: str = "gemini-2.5-flash-lite",
+    primary_model: str = "gemini-3.5-flash-lite",
+    fallback_model: str = "gemini-3.5-flash-lite",
 ):
     """
     Calls structured output with a retry on malformed/failed output,
