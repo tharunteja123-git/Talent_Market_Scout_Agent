@@ -1,4 +1,5 @@
-from typing import List, Optional, Literal
+import operator
+from typing import Annotated, List, Optional, Literal, Dict, Any
 from typing_extensions import TypedDict
 from pydantic import BaseModel, Field
 
@@ -80,21 +81,28 @@ class MarketBrief(BaseModel):
 
 
 class ScoutState(TypedDict):
-    # Input & clarification
+    # User & long-term preferences
+    user_id: str
+    preferred_currency: Optional[str]
+
+    # Input & Step 2 clarification pause
     raw_request: str
     clarified_request: str
     is_clear: bool
     clarifying_questions: List[str]
     user_answers: List[str]
 
-    # Search planning & fetching
-    search_plan: Optional[dict]
-    postings: List[dict]
+    # Search planning & Step 3b optional plan-approval pause
+    search_plan: Optional[Dict[str, Any]]
+    plan_approved: bool
+    postings: List[Dict[str, Any]]
     retry_count: int
     search_broadened: bool
 
-    batch_results: List[dict]
-    computed_stats: Optional[dict]
-    brief_json: Optional[dict]
+    # Parallel batch analysis & final brief
+    batch_results: Annotated[List[Dict[str, Any]], operator.add]
+    computed_stats: Optional[Dict[str, Any]]
+    brief_json: Optional[Dict[str, Any]]
     brief_markdown: str
     errors: List[str]
+

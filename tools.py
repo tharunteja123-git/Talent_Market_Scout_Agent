@@ -39,7 +39,6 @@ def search_adzuna_jobs(
         "content-type": "application/json",
     }
 
-     # Simple retry with backoff for transient rate limits / timeouts
     for attempt in range(2):
         try:
             with httpx.Client(timeout=15.0) as client:
