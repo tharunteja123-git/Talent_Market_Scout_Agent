@@ -1,12 +1,14 @@
 import json
 import os
 import statistics
-from typing import List, Dict, Any
+from typing import List, Dict, Any, Optional
 from langchain_google_genai import ChatGoogleGenerativeAI
 from langchain_core.messages import SystemMessage, HumanMessage
 from langgraph.graph import StateGraph, START, END
 from langgraph.checkpoint.memory import MemorySaver
-from langgraph.types import interrupt
+from langgraph.store.memory import InMemoryStore
+from langgraph.store.base import BaseStore
+from langgraph.types import interrupt, Send
 
 from schemas import (
     ScoutState,
@@ -17,67 +19,104 @@ from schemas import (
 )
 from tools import search_adzuna_jobs, deduplicate_postings
 
-# Configuration thresholds
 MIN_POSTINGS_THRESHOLD = 15
 MAX_RETRIES = 2
 BATCH_SIZE = 50
 
 
-
-def get_llm(temperature: float = 0.0):
+def get_llm(model_name: str = "gemini-2.5-flash"):
     return ChatGoogleGenerativeAI(
-        model="gemini-3.8-flash",
-        temperature=temperature,
-        google_api_key=os.getenv("GEMINI_API_KEY")
+        model=model_name,
+        google_api_key=os.getenv("GEMINI_API_KEY"),
     )
 
 
-def intake_node(state: ScoutState) -> Dict[str, Any]:
-    llm = get_llm()
-    structured_llm = llm.with_structured_output(ClarificationCheck)
+def invoke_structured_with_retry(
+    schema_cls,
+    messages: list,
+    primary_model: str = "gemini-2.5-flash",
+    fallback_model: str = "gemini-2.5-flash-lite",
+):
+    """
+    Calls structured output with a retry on malformed/failed output,
+    then falls back to a secondary model if needed.
+    """
+    models_to_try = [primary_model, fallback_model]
+    last_error = None
+
+    for model_name in models_to_try:
+        structured_llm = get_llm(model_name).with_structured_output(schema_cls)
+        for attempt in range(2):
+            try:
+                extra_msg = []
+                if attempt == 1:
+                    extra_msg = [
+                        SystemMessage(
+                            content="Return strictly valid structured output matching every required field."
+                        )
+                    ]
+                res = structured_llm.invoke(messages + extra_msg)
+                if res is not None:
+                    return res
+            except Exception as exc:
+                last_error = exc
+
+    raise RuntimeError(f"Structured output failed across models: {last_error}")
+
+
+def intake_node(state: ScoutState, store: Optional[BaseStore] = None) -> Dict[str, Any]:
+    user_id = state.get("user_id") or "default_csm"
+    saved_currency = state.get("preferred_currency")
+
+    if store is not None:
+        item = store.get(("preferences", user_id), "settings")
+        if item and item.value:
+            saved_currency = item.value.get("preferred_currency") or saved_currency
 
     prompt = (
         "You are a recruiting intake specialist. Decide if the hiring request has enough detail "
-        "to search job boards accurately."
-
+        "to search job boards accurately.\n"
         "A request is CLEAR if it specifies a concrete role (e.g., 'Data Analyst', 'Backend Python Engineer') "
-        "AND a specific city or clear remote scope (e.g., 'Bangalore', 'Austin, TX', 'Remote US')."
-
+        "AND a specific city or clear remote scope (e.g., 'Bangalore', 'Austin, TX', 'Remote US').\n"
         "A request is AMBIGUOUS if the role is overly broad (e.g., 'Engineer', 'Manager') OR the location is "
-        "too broad (e.g., an entire large state/country like 'Texas' or 'India' without specifying city/remote)."
-
+        "too broad (e.g., an entire large state/country like 'Texas' or 'India' without specifying city/remote).\n"
         "If ambiguous, ask 1 to 3 short, direct clarifying questions."
     )
 
-    result: ClarificationCheck = structured_llm.invoke([
-        SystemMessage(content=prompt),
-        HumanMessage(content=f"Hiring request: {state['raw_request']}"),
-    ])
+    result: ClarificationCheck = invoke_structured_with_retry(
+        ClarificationCheck,
+        [
+            SystemMessage(content=prompt),
+            HumanMessage(content=f"Hiring request: {state['raw_request']}"),
+        ],
+    )
 
     return {
+        "user_id": user_id,
+        "preferred_currency": saved_currency,
         "is_clear": result.is_clear,
         "clarifying_questions": result.questions if not result.is_clear else [],
         "clarified_request": state["raw_request"],
+        "plan_approved": False,
         "retry_count": 0,
         "search_broadened": False,
         "postings": [],
+        "batch_results": [],
         "errors": [],
     }
 
 
 def clarify_node(state: ScoutState) -> Dict[str, Any]:
-    # Pause execution and surface questions to the caller; resumes when Command(resume=...) is passed
     user_reply = interrupt({
+        "type": "clarification",
         "message": "Please clarify a few details before I search the job market:",
         "questions": state["clarifying_questions"],
     })
 
     answers = user_reply if isinstance(user_reply, list) else [str(user_reply)]
     combined = (
-        f"Original request: {state['raw_request']}"
-
-        f"Clarifying questions: {state['clarifying_questions']}"
-
+        f"Original request: {state['raw_request']}\n"
+        f"Clarifying questions: {state['clarifying_questions']}\n"
         f"User answers: {answers}"
     )
     return {
@@ -86,28 +125,70 @@ def clarify_node(state: ScoutState) -> Dict[str, Any]:
         "is_clear": True,
     }
 
-def plan_search_node(state: ScoutState) -> Dict[str, Any]:
-    llm = get_llm()
-    structured_llm = llm.with_structured_output(SearchPlan)
 
+def plan_search_node(state: ScoutState) -> Dict[str, Any]:
+    pref_note = (
+        f"Preferred currency context: {state['preferred_currency']}."
+        if state.get("preferred_currency")
+        else ""
+    )
     prompt = (
         "Create a concise job search plan from the hiring request. "
         "Provide 2-3 realistic job title variants, the target city/location, the 2-letter Adzuna country_code "
-        "('in' for India, 'us' for USA, 'gb' for UK, 'ca' for Canada, 'au' for Australia), and days_old=30."
+        "('in' for India, 'us' for USA, 'gb' for UK, 'ca' for Canada, 'au' for Australia), and days_old=30. "
+        f"{pref_note}"
     )
-    plan: SearchPlan = structured_llm.invoke([
-        SystemMessage(content=prompt),
-        HumanMessage(content=state["clarified_request"]),
-    ])
+    plan: SearchPlan = invoke_structured_with_retry(
+        SearchPlan,
+        [
+            SystemMessage(content=prompt),
+            HumanMessage(content=state["clarified_request"]),
+        ],
+    )
 
     return {"search_plan": plan.model_dump()}
 
-# --- NODE 4: Fetch Postings via Bound Tool ---
+
+def review_plan_node(state: ScoutState, store: Optional[BaseStore] = None) -> Dict[str, Any]:
+    decision = interrupt({
+        "type": "plan_review",
+        "message": "Review or edit the search plan before fetching job postings:",
+        "search_plan": state["search_plan"],
+        "preferred_currency": state.get("preferred_currency"),
+    })
+
+    plan = dict(state["search_plan"])
+    preferred_currency = state.get("preferred_currency")
+
+    if isinstance(decision, dict):
+        if "title_variants" in decision and decision["title_variants"]:
+            plan["title_variants"] = decision["title_variants"]
+        if "location" in decision and decision["location"]:
+            plan["location"] = decision["location"]
+        if "country_code" in decision and decision["country_code"]:
+            plan["country_code"] = decision["country_code"]
+        if "days_old" in decision and decision["days_old"]:
+            plan["days_old"] = int(decision["days_old"])
+        if decision.get("preferred_currency"):
+            preferred_currency = str(decision["preferred_currency"]).upper()
+            if store is not None:
+                user_id = state.get("user_id") or "default_csm"
+                existing = store.get(("preferences", user_id), "settings")
+                merged_prefs = dict(existing.value) if (existing and existing.value) else {}
+                merged_prefs["preferred_currency"] = preferred_currency
+                store.put(("preferences", user_id), "settings", merged_prefs)
+
+    return {
+        "search_plan": plan,
+        "plan_approved": True,
+        "preferred_currency": preferred_currency,
+    }
+
+
 def fetch_postings_node(state: ScoutState) -> Dict[str, Any]:
     plan = state["search_plan"]
     llm_with_tools = get_llm().bind_tools([search_adzuna_jobs])
 
-    # Let the model construct tool calls for the planned title variants
     instruction = (
         f"Call `search_adzuna_jobs` for these title variants: {plan['title_variants']} "
         f"in location='{plan['location']}', country_code='{plan['country_code']}', "
@@ -125,7 +206,6 @@ def fetch_postings_node(state: ScoutState) -> Dict[str, Any]:
                 errors.append(tool_out["error"])
             collected.extend(tool_out.get("postings", []))
     else:
-        # Fallback direct invocation if model skipped tool call
         for title in plan["title_variants"]:
             tool_out = search_adzuna_jobs.invoke({
                 "query": title,
@@ -141,20 +221,17 @@ def fetch_postings_node(state: ScoutState) -> Dict[str, Any]:
     return {"postings": unique_postings, "errors": errors}
 
 
-# --- NODE 5: Broaden Search (Retry Loop) ---
 def broaden_search_node(state: ScoutState) -> Dict[str, Any]:
     plan = dict(state["search_plan"])
     retry_num = state.get("retry_count", 0) + 1
 
     if retry_num == 1:
-        # Retry 1: Extend recency window from 30 to 60 days and broaden title slightly
         plan["days_old"] = 60
         first_title = plan["title_variants"][0]
         simplified = first_title.split()[-1] if len(first_title.split()) > 1 else first_title
         if simplified not in plan["title_variants"]:
             plan["title_variants"].append(simplified)
     else:
-        # Retry 2: Expand to wider region/country and 90-day window
         plan["days_old"] = 90
         country_map = {"in": "India", "us": "United States", "gb": "UK", "ca": "Canada", "au": "Australia"}
         plan["location"] = country_map.get(plan["country_code"], plan["location"])
@@ -166,10 +243,13 @@ def broaden_search_node(state: ScoutState) -> Dict[str, Any]:
     }
 
 
-# --- Helper: Deterministic Compensation & Volume Stats ---
-def compute_numeric_stats(postings: List[Dict[str, Any]], country_code: str) -> Dict[str, Any]:
+def compute_numeric_stats(
+    postings: List[Dict[str, Any]],
+    country_code: str,
+    override_currency: Optional[str] = None,
+) -> Dict[str, Any]:
     currency_map = {"in": "INR", "us": "USD", "gb": "GBP", "ca": "CAD", "au": "AUD"}
-    currency = currency_map.get(country_code, "USD")
+    currency = override_currency or currency_map.get(country_code, "USD")
 
     annual_salaries = []
     for p in postings:
@@ -179,7 +259,6 @@ def compute_numeric_stats(postings: List[Dict[str, Any]], country_code: str) -> 
         if not vals:
             continue
         mid = sum(vals) / len(vals)
-        # Normalize hourly rates (< 500) to annual (2,080 hrs/year)
         if mid < 500:
             mid = mid * 2080
         annual_salaries.append(mid)
@@ -212,54 +291,77 @@ def compute_numeric_stats(postings: List[Dict[str, Any]], country_code: str) -> 
     }
 
 
-# --- NODE 6: Analyse Market in Batches ---
-def analyse_node(state: ScoutState) -> Dict[str, Any]:
+def prepare_analysis_node(state: ScoutState) -> Dict[str, Any]:
     postings = state["postings"]
     country_code = state["search_plan"]["country_code"]
-    stats = compute_numeric_stats(postings, country_code)
+    stats = compute_numeric_stats(
+        postings,
+        country_code,
+        override_currency=state.get("preferred_currency"),
+    )
+    return {"computed_stats": stats, "batch_results": []}
 
+
+def fan_out_batches(state: ScoutState):
+    postings = state.get("postings", [])
     if not postings:
-        return {"batch_results": [], "computed_stats": stats}
+        return [Send("merge_analysis", {})]
 
-    llm = get_llm()
-    structured_llm = llm.with_structured_output(BatchAnalysis)
-
-    # Split into batches of BATCH_SIZE (safely handles >200 postings within context window)
     batches = [postings[i : i + BATCH_SIZE] for i in range(0, len(postings), BATCH_SIZE)]
-    batch_outputs = []
-
-    for idx, batch in enumerate(batches):
-        compact_batch = [
+    total_batches = len(batches)
+    return [
+        Send(
+            "analyse_batch",
             {
-                "title": p["title"],
-                "company": p["company"],
-                "location": p["location"],
-                "created": p["created"][:10],
-                "snippet": p["description"][:600],
-            }
-            for p in batch
-        ]
-        prompt = (
-            "Extract skills and employer counts from this batch of job postings."
-            "Rules:"
-            "1. Merge spelling variants into one canonical skill name (e.g., 'Postgres' -> 'PostgreSQL', "
-            "'JS' -> 'JavaScript', 'PowerBI' -> 'Power BI')."
-            "2. Count each skill at most ONCE per job posting."
-            "3. Count postings per company accurately."
+                "batch_index": idx + 1,
+                "total_batches": total_batches,
+                "batch_postings": batch,
+            },
         )
-        res: BatchAnalysis = structured_llm.invoke([SystemMessage(content=prompt),HumanMessage(content=f"Batch {idx + 1}/{len(batches)} postings:{json.dumps(compact_batch)}"),
-        ])
-        batch_outputs.append(res.model_dump())
-
-    return {"batch_results": batch_outputs, "computed_stats": stats}
+        for idx, batch in enumerate(batches)
+    ]
 
 
-# --- NODE 7: Write Structured Brief (JSON + Markdown) ---
+def analyse_batch_node(payload: Dict[str, Any]) -> Dict[str, Any]:
+    batch = payload["batch_postings"]
+    idx = payload["batch_index"]
+    total_batches = payload["total_batches"]
+
+    compact_batch = [
+        {
+            "title": p["title"],
+            "company": p["company"],
+            "location": p["location"],
+            "created": p["created"][:10],
+            "snippet": p["description"][:600],
+        }
+        for p in batch
+    ]
+
+    prompt = (
+        "Extract skills and employer counts from this batch of job postings.\n"
+        "Rules:\n"
+        "1. Merge spelling variants into one canonical skill name (e.g., 'Postgres' -> 'PostgreSQL', "
+        "'JS' -> 'JavaScript', 'PowerBI' -> 'Power BI').\n"
+        "2. Count each skill at most ONCE per job posting.\n"
+        "3. Count postings per company accurately."
+    )
+
+    res: BatchAnalysis = invoke_structured_with_retry(
+        BatchAnalysis,
+        [
+            SystemMessage(content=prompt),
+            HumanMessage(content=f"Batch {idx}/{total_batches} postings:\n{json.dumps(compact_batch)}"),
+        ],
+    )
+    return {"batch_results": [res.model_dump()]}
+
+
+def merge_analysis_node(state: ScoutState) -> Dict[str, Any]:
+    return {"computed_stats": state.get("computed_stats")}
+
+
 def write_brief_node(state: ScoutState) -> Dict[str, Any]:
-    llm = get_llm(temperature=0.1)
-    structured_llm = llm.with_structured_output(MarketBrief)
-
-    # Merge skill & employer counts across batches
     merged_skills: Dict[str, int] = {}
     merged_employers: Dict[str, int] = {}
     for b in state.get("batch_results", []):
@@ -275,6 +377,7 @@ def write_brief_node(state: ScoutState) -> Dict[str, Any]:
         "clarified_request": state["clarified_request"],
         "search_plan": state["search_plan"],
         "search_broadened": state["search_broadened"],
+        "preferred_currency": state.get("preferred_currency"),
         "questions_asked": state.get("clarifying_questions", []),
         "user_answers": state.get("user_answers", []),
         "numeric_stats": state["computed_stats"],
@@ -284,23 +387,25 @@ def write_brief_node(state: ScoutState) -> Dict[str, Any]:
     }
 
     prompt = (
-        "Write an evidence-backed Talent Market Brief for a Customer Success Manager to share with a client."
-        "Strict grounding rules:"
-        "- Every number in your insights MUST come directly from the provided evidence bundle."
-        "- Confidence tag thresholds: High (>= 30 supporting postings), Medium (10-29 postings), Low (< 10 postings)."
-        "- If salary data is missing (median is None), state that explicitly and recommend pay based on role norms with a Low confidence note."
-        "- If search_broadened is True or total_postings is low, note that in run_notes.assumptions_made."
+        "Write an evidence-backed Talent Market Brief for a Customer Success Manager to share with a client.\n"
+        "Strict grounding rules:\n"
+        "- Every number in your insights MUST come directly from the provided evidence bundle.\n"
+        "- Confidence tag thresholds: High (>= 30 supporting postings), Medium (10-29 postings), Low (< 10 postings).\n"
+        "- If salary data is missing (median is None), state that explicitly and recommend pay based on role norms with a Low confidence note.\n"
+        "- If search_broadened is True or total_postings is low, note that in run_notes.assumptions_made.\n"
         "- Hiring outlook must be exactly one of: 'Favourable', 'Competitive', or 'Hard to fill' with a one-line reason."
     )
 
-    brief: MarketBrief = structured_llm.invoke([
-        SystemMessage(content=prompt),
-        HumanMessage(content=json.dumps(evidence_bundle, indent=2)),
-    ])
+    brief: MarketBrief = invoke_structured_with_retry(
+        MarketBrief,
+        [
+            SystemMessage(content=prompt),
+            HumanMessage(content=json.dumps(evidence_bundle, indent=2)),
+        ],
+    )
 
     brief_dict = brief.model_dump()
     md = format_brief_markdown(brief)
-
     return {"brief_json": brief_dict, "brief_markdown": md}
 
 
@@ -342,8 +447,6 @@ def format_brief_markdown(brief: MarketBrief) -> str:
 """
 
 
-# --- Routing Functions (Conditional Edges) ---
-
 def route_after_intake(state: ScoutState) -> str:
     return "plan_search" if state["is_clear"] else "clarify"
 
@@ -353,22 +456,21 @@ def route_after_fetch(state: ScoutState) -> str:
     retries = state.get("retry_count", 0)
     if count < MIN_POSTINGS_THRESHOLD and retries < MAX_RETRIES:
         return "broaden_search"
-    return "analyse"
+    return "prepare_analysis"
 
 
-# --- Build & Compile the StateGraph ---
-
-def build_graph():
+def build_graph(enable_plan_review: bool = False):
     builder = StateGraph(ScoutState)
-
     builder.add_node("intake", intake_node)
     builder.add_node("clarify", clarify_node)
     builder.add_node("plan_search", plan_search_node)
+    builder.add_node("review_plan", review_plan_node)
     builder.add_node("fetch_postings", fetch_postings_node)
     builder.add_node("broaden_search", broaden_search_node)
-    builder.add_node("analyse", analyse_node)
+    builder.add_node("prepare_analysis", prepare_analysis_node)
+    builder.add_node("analyse_batch", analyse_batch_node)
+    builder.add_node("merge_analysis", merge_analysis_node)
     builder.add_node("write_brief", write_brief_node)
-
     builder.add_edge(START, "intake")
     builder.add_conditional_edges(
         "intake",
@@ -376,15 +478,21 @@ def build_graph():
         {"clarify": "clarify", "plan_search": "plan_search"},
     )
     builder.add_edge("clarify", "plan_search")
-    builder.add_edge("plan_search", "fetch_postings")
+    if enable_plan_review:
+        builder.add_edge("plan_search", "review_plan")
+        builder.add_edge("review_plan", "fetch_postings")
+    else:
+        builder.add_edge("plan_search", "fetch_postings")
     builder.add_conditional_edges(
         "fetch_postings",
         route_after_fetch,
-        {"broaden_search": "broaden_search", "analyse": "analyse"},
+        {"broaden_search": "broaden_search", "prepare_analysis": "prepare_analysis"},
     )
     builder.add_edge("broaden_search", "fetch_postings")
-    builder.add_edge("analyse", "write_brief")
+    builder.add_conditional_edges("prepare_analysis", fan_out_batches, ["analyse_batch", "merge_analysis"])
+    builder.add_edge("analyse_batch", "merge_analysis")
+    builder.add_edge("merge_analysis", "write_brief")
     builder.add_edge("write_brief", END)
-
     checkpointer = MemorySaver()
-    return builder.compile(checkpointer=checkpointer)
+    store = InMemoryStore()
+    return builder.compile(checkpointer=checkpointer, store=store)
