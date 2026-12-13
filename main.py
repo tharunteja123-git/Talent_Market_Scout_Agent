@@ -12,6 +12,39 @@ def run_scout():
     if not user_query:
         print("Empty request. Exiting.")
         return
+    thread_id = str(uuid.uuid4())
+    config = {"configurable": {"thread_id": thread_id}}
+
+    # Initial invocation
+    result = app.invoke({"raw_request": user_query}, config=config)
+
+    # Check if graph paused at Step 2 (Human-in-the-Loop interrupt)
+    snapshot = app.get_state(config)
+    while snapshot.next:
+        interrupt_payload = snapshot.tasks[0].interrupts[0].value
+        print("
+[Agent Needs Clarification]")
+        print(interrupt_payload["message"])
+        for idx, q in enumerate(interrupt_payload["questions"], 1):
+            print(f"  {idx}. {q}")
+
+        answer = input("
+Your answer: ").strip()
+        result = app.invoke(Command(resume=answer), config=config)
+        snapshot = app.get_state(config)
+
+    print("
+" + "=" * 60)
+    print(result["brief_markdown"])
+    print("=" * 60)
+
+    # Save outputs to disk
+    with open("latest_brief.json", "w", encoding="utf-8") as f:
+        json.dump(result["brief_json"], f, indent=2)
+    with open("latest_brief.md", "w", encoding="utf-8") as f:
+        f.write(result["brief_markdown"])
+    print("
+Saved output to latest_brief.json and latest_brief.md")
 
 if __name__ == "__main__":
     run_scout()
