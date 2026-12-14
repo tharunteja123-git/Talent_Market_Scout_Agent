@@ -1,3 +1,4 @@
+import time
 import uuid
 import json
 from dotenv import load_dotenv
@@ -14,6 +15,8 @@ def run_scout():
     if not user_query:
         print("Empty request. Exiting.")
         return
+
+    start_time = time.perf_counter()
     thread_id = str(uuid.uuid4())
     config = {"configurable": {"thread_id": thread_id}}
 
@@ -31,9 +34,13 @@ def run_scout():
         answer = input("Your answer: ").strip()
         result = app.invoke(Command(resume=answer), config=config)
         snapshot = app.get_state(config)
+
+    elapsed_sec = round(time.perf_counter() - start_time, 2)
+    postings_count = len(result.get("postings", []))
     print("" + "=" * 60)
     print(result["brief_markdown"])
     print("=" * 60)
+    print(f"Completed analysis of {postings_count} postings in {elapsed_sec}s")
 
     # Save outputs to disk
     with open("latest_brief.json", "w", encoding="utf-8") as f:
