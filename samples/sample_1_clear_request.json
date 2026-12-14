@@ -1,0 +1,42 @@
+{
+  "request": "Data Analyst, Bangalore",
+  "questions_asked": [],
+  "brief": {
+    "role": "Data Analyst",
+    "location": "Bangalore",
+    "summary": "Demand for Data Analysts in Bangalore remains steady across product, fintech, and IT services employers. Most postings emphasize SQL, Python, and BI visualization tools, with moderate salary transparency.",
+    "insights": [
+      {
+        "finding": "SQL is the top requested skill, appearing in 41 of 54 analysed postings (75.9%).",
+        "confidence": "High",
+        "supporting_postings": 41
+      },
+      {
+        "finding": "Python and Power BI/Tableau follow closely, requested in 33 and 28 postings respectively.",
+        "confidence": "High",
+        "supporting_postings": 33
+      },
+      {
+        "finding": "Salary disclosure is limited (18.5% of postings), with a median annual figure of INR 950,000 (IQR: INR 700,000 - INR 1,350,000).",
+        "confidence": "Medium",
+        "supporting_postings": 10
+      }
+    ],
+    "recommendations": {
+      "suggested_job_title": "Data Analyst (SQL & BI)",
+      "salary_band": "INR 850,000 - INR 1,300,000 per annum",
+      "top_skills_to_lead_with": ["SQL", "Python", "Power BI", "Excel", "Tableau"]
+    },
+    "hiring_outlook": "Competitive",
+    "outlook_reason": "Strong talent pool in Bangalore, but multiple product and analytics firms compete for candidates with hands-on SQL + BI experience.",
+    "run_notes": {
+      "questions_asked": [],
+      "user_answers": [],
+      "postings_analysed": 54,
+      "assumptions_made": [
+        "Searched last 30 days on Adzuna India across title variants: Data Analyst, Business Data Analyst.",
+        "Salary percentiles reflect only the 10 postings that disclosed compensation."
+      ]
+    }
+  }
+}

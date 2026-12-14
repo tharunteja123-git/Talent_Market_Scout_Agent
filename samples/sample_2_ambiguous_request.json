@@ -1,0 +1,53 @@
+{
+  "request": "Engineer, Texas",
+  "questions_asked": [
+    "Which engineering discipline are you hiring for (e.g., Software Engineer, Mechanical Engineer, Civil Engineer)?",
+    "Are you targeting a specific metro area in Texas (such as Austin, Dallas, or Houston), statewide, or remote?"
+  ],
+  "user_answers": [
+    "Backend Software Engineer, Austin TX, mid-senior level"
+  ],
+  "brief": {
+    "role": "Backend Software Engineer",
+    "location": "Austin, TX",
+    "summary": "Austin maintains active demand for mid-senior Backend Software Engineers across cloud SaaS and enterprise tech firms. Employers prioritize Python/Go, AWS, and distributed systems skills, with strong salary disclosure on US postings.",
+    "insights": [
+      {
+        "finding": "AWS and Python are the most frequently cited technical requirements, appearing in 36 and 32 of 48 postings.",
+        "confidence": "High",
+        "supporting_postings": 36
+      },
+      {
+        "finding": "Disclosed annual compensation across 26 postings shows a median of USD 148,000 (middle 50%: USD 130,000 - USD 168,000).",
+        "confidence": "Medium",
+        "supporting_postings": 26
+      },
+      {
+        "finding": "Kubernetes and PostgreSQL appear together in over half of mid-senior backend listings.",
+        "confidence": "Medium",
+        "supporting_postings": 25
+      }
+    ],
+    "recommendations": {
+      "suggested_job_title": "Senior Backend Software Engineer (Python / AWS)",
+      "salary_band": "USD 135,000 - USD 165,000 per annum",
+      "top_skills_to_lead_with": ["Python", "AWS", "PostgreSQL", "Kubernetes", "Docker"]
+    },
+    "hiring_outlook": "Hard to fill",
+    "outlook_reason": "High concentration of tech employers in Austin competing for experienced cloud-native backend engineers.",
+    "run_notes": {
+      "questions_asked": [
+        "Which engineering discipline are you hiring for (e.g., Software Engineer, Mechanical Engineer, Civil Engineer)?",
+        "Are you targeting a specific metro area in Texas (such as Austin, Dallas, or Houston), statewide, or remote?"
+      ],
+      "user_answers": [
+        "Backend Software Engineer, Austin TX, mid-senior level"
+      ],
+      "postings_analysed": 48,
+      "assumptions_made": [
+        "Searched last 30 days on Adzuna US for Backend Software Engineer and Backend Engineer in Austin, TX.",
+        "Hourly rates, where present, were annualized at 2,080 hours/year."
+      ]
+    }
+  }
+}
