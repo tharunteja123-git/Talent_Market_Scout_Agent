@@ -14,9 +14,10 @@ with st.sidebar:
     st.header("Session & Preferences")
     user_id = st.text_input("CSM / User ID", value=st.session_state.get("user_id", "csm_1"))
     preferred_currency = st.selectbox(
-        "Preferred Display Currency (Saved to LangGraph Store)",
+        "Preferred Display Currency",
         options=["", "INR", "USD", "GBP", "CAD", "AUD"],
         index=0,
+        help="Saved to LangGraph Store across runs for this CSM / User ID.",
     )
     enable_plan_review = st.checkbox("Enable Second Pause (Approve/Edit Search Plan)", value=False)
 
